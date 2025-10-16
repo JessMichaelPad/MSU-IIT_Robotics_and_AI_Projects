@@ -4,4 +4,4 @@ I'll be honest, math ain't mathing. The moment I opened the file, I knew I was a
 
 So here I am, pushed the vibe coded function and now trying to understand inverse kinematics just to finally make sense of why the formula is how it is in the first place. Lord save me.
 
-ps. My bad, it was already there facing me. The solutions are literally there in the pdf, all I had to do was convert it to computer program.
+ps. My bad, it was already there facing me the entire time. The solutions are literally there in the pdf, all I had to do was convert it to computer program.
