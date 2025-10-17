@@ -327,17 +327,47 @@ Math.abs(parseFloat(targetYInput.value))) + 100;
  * @param {number} yTarget The target Y coordinate.
  * @returns {object|null} An object containing the angles {angle1, angle2, angle3} in degrees, or null if the target is
 unreachable.
+ */ 
+/*
+ 
+ AHHHHHHHHHHHHHHHH
+ 
  */
  function calculateInverseKinematics(xTarget, yTarget) {
- // Step 1: Account for the third link by finding the effective target for the first two links.
- const d_effective = Math.sqrt(xTarget * xTarget + yTarget * yTarget);
- // Modify this section
- return {
- angle1: theta1,
- angle2: theta2,
- angle3: theta3
- };
- }
+  // Step 1: Adjust target for the last (end-effector) link l3
+  const phi = Math.atan2(yTarget, xTarget); // Direction to target
+  const xw = xTarget - l3 * Math.cos(phi);
+  const yw = yTarget - l3 * Math.sin(phi);
+
+  // Step 2: Distance from base to wrist point
+  const d = Math.sqrt(xw * xw + yw * yw);
+
+  // Step 3: Check reachability
+  if (d > l1 + l2 || d < Math.abs(l1 - l2)) {
+    statusMessage.textContent = "Target is out of reach!";
+    return null;
+  }
+
+  // Step 4: Law of cosines for θ2
+  const cosTheta2 = (xw * xw + yw * yw - l1 * l1 - l2 * l2) / (2 * l1 * l2);
+  const theta2 = Math.acos(cosTheta2);
+
+  // Step 5: Law of cosines/sines for θ1
+  const k1 = l1 + l2 * Math.cos(theta2);
+  const k2 = l2 * Math.sin(theta2);
+  const theta1 = Math.atan2(yw, xw) - Math.atan2(k2, k1);
+
+  // Step 6: End-effector orientation (θ3)
+  const theta3 = phi - theta1 - theta2;
+
+  // Convert to degrees
+  return {
+    angle1: radiansToDegrees(theta1),
+    angle2: radiansToDegrees(theta2),
+    angle3: radiansToDegrees(theta3)
+  };
+}
+
  // Event listener for the "Move to Target" button
  calculateButton.addEventListener('click', () => {
  const xTarget = parseFloat(targetXInput.value);
