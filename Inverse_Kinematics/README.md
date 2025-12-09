@@ -38,22 +38,6 @@ An implementation of the A* (A-Star) search algorithm, widely used in autonomous
 
 ---
 
-## How to Run
-These activities are client-side web applications and do not require a backend server.
-
-1.  **Clone the repository:**
-    ```bash
-    git clone [https://github.com/your-username/BCA191-Activities.git](https://github.com/your-username/BCA191-Activities.git)
-    ```
-2.  **Navigate to the activity folder:**
-    ```bash
-    cd Robot-Kinematics
-    # or
-    cd A-Star-Pathfinding
-    ```
-3.  **Launch:**
-    Simply open the `index.html` file in any modern web browser (Chrome, Firefox, Edge).
-
 ## Author
 **Jess Michael S. Padogdog**
 BCA191
