@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html>
+<head>
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>A* Path Planning Simulation</title>
+ <script src="https://cdn.tailwindcss.com"></script>
+ <style>
+ /* Custom Styles for the Grid */
+ :root {
+ --grid-size: 50px;
+ }
+ body { font-family: "Inter", sans-serif; display: flex; flex-direction: column; align-items: center; background-color:
+#f7fafc; padding: 20px; }
+ .grid-container {
+ display: grid;
+ grid-template-columns: repeat(5, var(--grid-size));
+ grid-template-rows: repeat(5, var(--grid-size));
+ border: 3px solid #2d3748;
+ box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+ border-radius: 8px;
+ margin-top: 20px;
+ max-width: 90vw;
+ }
+ .cell {
+ border: 1px solid #e2e8f0;
+ display: flex;
+ flex-direction: column;
+ justify-content: center;
+ align-items: center;
+ font-size: 10px;
+ cursor: pointer;
+ position: relative;
+ transition: background-color 0.2s, transform 0.1s;
+ user-select: none;
+ background-color: #ffffff;
+ font-weight: 500;
+ }
+ .cell:hover { transform: scale(1.02); }
+ /* Disable hover effect on all cells while dragging the GOAL */
+ .dragging .cell:hover { transform: none; }
+ .obstacle { background-color: #333333; cursor: default; }
+ /* Key Colors */
+ .start { background-color: #10b981 !important; color: white; font-weight: bold; } /* Green */
+ .goal { background-color: #3b82f6 !important; color: white; font-weight: bold; } /* Blue */
+
+ /* New Styles for A* Visualization */
+ .path { background-color: #8b5cf6 !important; color: white; font-weight: bold; } /* Vibrant Purple for the final path
+*/
+ .expanded { background-color: #fcd34d !important; border: 2px solid #b45309; } /* Gold/Yellow for expanded
+nodes (Closed List) */
+
+ /* Drag and Drop Styling */
+ .goal { cursor: grab; }
+ .goal:active { cursor: grabbing; opacity: 0.7; }
+ .cell.highlight-drop {
+ box-shadow: 0 0 0 4px #3b82f6 inset; /* Blue glow on valid drop target */
+ transform: scale(1.05);
+ }
+
+ /* New Style for the Drag Ghost: The element that follows the cursor smoothly */
+ .drag-ghost {
+ position: absolute;
+ pointer-events: none; /* Crucial: allows mouse to interact with cells underneath */
+ z-index: 1000;
+ opacity: 0.8;
+ background-color: #3b82f6;
+ color: white;
+ display: flex;
+ justify-content: center;
+ align-items: center;
+ font-weight: bold;
+ border-radius: 8px;
+ box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+ /* Initial size is set in JS */
+ }
+
+ /* Responsive adjustments */
+ @media (max-width: 600px) {
+ :root { --grid-size: 45px; }
+ .grid-container { grid-template-columns: repeat(5, var(--grid-size)); grid-template-rows: repeat(5,
+var(--grid-size)); }
+ }
+ .h-cost { font-size: 8px; color: #555; position: absolute; top: 2px; right: 2px; }
+ .expanded .h-cost { color: #b45309; } /* Darker H cost on yellow background */
+ /* G Cost Display (new) */
+ .g-cost { font-size: 8px; color: #1f2937; position: absolute; bottom: 2px; left: 2px; }
+ </style>
+</head>
+<body>
+ <div class="max-w-xl w-full bg-white p-6 rounded-xl shadow-lg">
+ <h1 class="text-3xl font-extrabold text-gray-800 mb-2">A* Path Planning Lab</h1>
+ <p class="text-gray-600 mb-4">.</p>
+
+ <div class="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4 mb-6">
+ <button id="reset-button" class="bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg
+transition duration-150">
+ Reset Map
+ </button>
+ <button id="run-button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg
+transition duration-150">
+ Run A* Simulation
+ </button>
+ </div>
+ <div id="pathfinding-grid" class="grid-container mx-auto">
+ </div>
+ <div id="status-message" class="mt-4 p-3 bg-yellow-100 border border-yellow-300 text-yellow-800 rounded-lg
+text-sm hidden"></div>
+ </div>
+ <script>
+ const GRID_SIZE = 5;
+ const START_POS = { x: 0, y: 0 };
+ // Changed GOAL_POS to `let` so it can be updated
+ let GOAL_POS = { x: 4, y: 4 };
+ // 2: Start, 3: Goal, 0: Obstacle, 1: Open
+ let currentGridData = [
+ [2, 1, 1, 0, 1],
+ [1, 1, 1, 1, 1],
+ [1, 0, 1, 0, 1],
+ [1, 1, 1, 1, 1],
+ [1, 1, 1, 1, 3]
+ ];
+ const initialGridData = JSON.parse(JSON.stringify(currentGridData)); // Deep copy for reset
+ const gridContainer = document.getElementById('pathfinding-grid');
+ const runButton = document.getElementById('run-button');
+ const resetButton = document.getElementById('reset-button');
+ const statusMessage = document.getElementById('status-message');
+ // Drag state variables
+ let isDraggingGoal = false;
+ let draggedElement = null; // Reference to the original GOAL cell
+ let dragGhost = null; // Reference to the element that follows the cursor
+ // Node class for A* logic
+ class Node {
+ constructor(x, y, parent = null) {
+ this.x = x;
+ this.y = y;
+ this.parent = parent; // Added parent to constructor
+ // Use the mutable GOAL_POS for H cost calculation
+ this.g = 0; // Cost from start
+ // Ensure H cost is calculated relative to the current GOAL_POS
+ this.h = calculateManhattan(x, y, GOAL_POS.x, GOAL_POS.y); // Heuristic cost to goal
+ this.f = this.g + this.h; // Total estimated cost
+ }
+ isEqual(other) {
+ return this.x === other.x && this.y === other.y;
+ }
+ }
+ // --- Core Functions ---
+ function calculateManhattan(x1, y1, x2, y2) {
+ return Math.abs(x1 - x2) + Math.abs(y1 - y2);
+ }
+ function isValid(x, y) {
+ return x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE;
+ }
+ function isTraversable(x, y) {
+ return currentGridData[y][x] !== 0;
+ }
+ function getNode(x, y) {
+ const cell = document.querySelector(`.cell[data-x='${x}'][data-y='${y}']`);
+ return cell;
+ }
+ function initializeGrid(data) {
+ gridContainer.innerHTML = '';
+ statusMessage.classList.add('hidden');
+ // Remove dragging class in case of reset during drag
+ document.body.classList.remove('dragging');
+ // Clean up any ghost left over from a failed drag
+ if (dragGhost) {
+ document.body.removeChild(dragGhost);
+ dragGhost = null;
+ }
+ for (let y = 0; y < GRID_SIZE; y++) {
+ for (let x = 0; x < GRID_SIZE; x++) {
+ const cell = document.createElement('div');
+ cell.classList.add('cell');
+ cell.dataset.x = x;
+ cell.dataset.y = y;
+ // Display H cost
+ const hCost = calculateManhattan(x, y, GOAL_POS.x, GOAL_POS.y);
+ const hLabel = document.createElement('span');
+ hLabel.classList.add('h-cost');
+ hLabel.textContent = `H: ${hCost}`;
+ cell.appendChild(hLabel);
+
+ // Display G cost (placeholder, populated during search)
+ const gLabel = document.createElement('span');
+ gLabel.classList.add('g-cost');
+ cell.appendChild(gLabel);
+ // Set initial state and style
+ if (data[y][x] === 0) {
+ cell.classList.add('obstacle');
+ cell.style.cursor = 'pointer'; // Obstacles can be toggled back
+ } else if (data[y][x] === 2) {
+ cell.classList.add('start');
+ cell.textContent = 'START';
+ cell.style.cursor = 'default';
+ } else if (data[y][x] === 3) {
+ cell.classList.add('goal');
+ cell.textContent = 'GOAL';
+ // Attach drag listeners only to the GOAL cell
+ cell.addEventListener('mousedown', startGoalDrag);
+ cell.addEventListener('touchstart', startGoalDrag);
+ } else {
+ cell.textContent = ''; // Clear text content for open cells
+ }
+ // Event listener for toggling obstacles (only for non-start/goal cells)
+ if (data[y][x] === 0 || data[y][x] === 1) {
+ cell.addEventListener('click', function() {
+ if (!this.classList.contains('start') && !this.classList.contains('goal')) {
+ const isObstacle = this.classList.toggle('obstacle');
+ // Update GRID_DATA for pathfinding logic
+ currentGridData[y][x] = isObstacle ? 0 : 1;
+
+ // Clean up path/expansion if map is changed
+ cleanPathfindingClasses();
+ statusMessage.classList.add('hidden');
+ }
+ });
+ }
+
+ gridContainer.appendChild(cell);
+ }
+ }
+ }
+
+ // --- Drag Logic ---
+ function startGoalDrag(e) {
+ if (e.button === 2) return; // Prevent right-click drag
+ const cell = e.currentTarget;
+ if (!cell.classList.contains('goal')) return;
+ isDraggingGoal = true;
+ draggedElement = cell;
+
+ // 1. Create Drag Ghost
+ dragGhost = cell.cloneNode(true); // Deep clone
+ dragGhost.classList.add('drag-ghost');
+ dragGhost.classList.remove('cell', 'goal'); // Remove grid classes
+ dragGhost.style.pointerEvents = 'none'; // Ensure it doesn't block events
+
+ // Set exact size for ghost
+ const rect = cell.getBoundingClientRect();
+ dragGhost.style.width = `${rect.width}px`;
+ dragGhost.style.height = `${rect.height}px`;
+
+ document.body.appendChild(dragGhost);
+
+ // 2. Visually handle the drag source (original cell)
+ draggedElement.style.opacity = 0.3; // Make original cell dimmer
+ draggedElement.textContent = ''; // Clear text in original cell to denote emptiness
+ document.body.classList.add('dragging'); // Disable hover effects
+ // Prevent default touch behavior (scrolling)
+ if (e.type.startsWith('touch')) {
+ e.preventDefault();
+ }
+ // Attach listeners to the whole window to ensure drag/drop works even if the cursor moves off the grid
+ window.addEventListener('mousemove', dragGoal);
+ window.addEventListener('mouseup', endGoalDrag);
+ window.addEventListener('touchmove', dragGoal);
+ window.addEventListener('touchend', endGoalDrag);
+ // Initial clearing of path/status
+ cleanPathfindingClasses();
+ statusMessage.classList.remove('hidden', 'bg-blue-100', 'border-blue-300', 'text-blue-800');
+ statusMessage.classList.add('bg-yellow-100', 'border-yellow-300', 'text-yellow-800');
+ statusMessage.textContent = 'Drag GOAL to a new location. (Cannot drop on START or Obstacles)';
+ }
+ function dragGoal(e) {
+ if (!isDraggingGoal || !draggedElement || !dragGhost) return;
+ // Get coordinates based on mouse or touch
+ let clientX, clientY;
+ if (e.type.startsWith('touch')) {
+ clientX = e.touches[0].clientX;
+ clientY = e.touches[0].clientY;
+ e.preventDefault(); // Stop scrolling while dragging
+ } else {
+ clientX = e.clientX;
+ clientY = e.clientY;
+ }
+
+ const cellWidth = draggedElement.offsetWidth;
+ const cellHeight = draggedElement.offsetHeight;
+ // 1. Move the Ghost smoothly with the cursor, centered on the pointer
+ dragGhost.style.left = `${clientX - cellWidth / 2}px`;
+ dragGhost.style.top = `${clientY - cellHeight / 2}px`;
+ // 2. Highlight the potential drop target using elementFromPoint for precision
+
+ // Temporarily hide the ghost so elementFromPoint sees the cell underneath
+ dragGhost.style.display = 'none';
+ let targetElement = document.elementFromPoint(clientX, clientY);
+ dragGhost.style.display = 'flex'; // Restore ghost visibility
+ // Clear previous highlight
+ document.querySelectorAll('.cell.highlight-drop').forEach(c => c.classList.remove('highlight-drop'));
+ // Traverse up to ensure we get the actual cell div, not an inner span
+ let dropTarget = targetElement;
+ while (dropTarget && !dropTarget.classList.contains('cell') && dropTarget !== document.body) {
+ dropTarget = dropTarget.parentElement;
+ }
+ // Highlight the potential drop target
+ if (dropTarget && dropTarget.classList.contains('cell')) {
+ const x = parseInt(dropTarget.dataset.x);
+ const y = parseInt(dropTarget.dataset.y);
+
+ // Check if target is not current goal, obstacle, or start
+ if (
+ !(x === GOAL_POS.x && y === GOAL_POS.y) &&
+ !dropTarget.classList.contains('obstacle') &&
+ !dropTarget.classList.contains('start')
+ ) {
+ dropTarget.classList.add('highlight-drop');
+ }
+ }
+ }
+ function endGoalDrag(e) {
+ if (!isDraggingGoal) return;
+ isDraggingGoal = false;
+ document.body.classList.remove('dragging'); // Re-enable hover effects
+ // 1. Get final drop coordinates
+ let clientX, clientY;
+ if (e.type.startsWith('touch')) {
+ if (e.changedTouches && e.changedTouches.length > 0) {
+ clientX = e.changedTouches[0].clientX;
+ clientY = e.changedTouches[0].clientY;
+ } else {
+ console.error("Touch end event missing changedTouches. Drop failed.");
+ initializeGrid(currentGridData);
+ statusMessage.textContent = 'GOAL location unchanged. Drag to an empty, open cell.';
+ statusMessage.classList.add('bg-yellow-100', 'border-yellow-300', 'text-yellow-800');
+ return;
+ }
+ } else {
+ clientX = e.clientX;
+ clientY = e.clientY;
+ }
+
+ // 2. Use document.elementFromPoint for precise drop location
+ // Temporarily hide the ghost before lookup
+ if (dragGhost) dragGhost.style.display = 'none';
+ let targetElement = document.elementFromPoint(clientX, clientY);
+ if (dragGhost) {
+ document.body.removeChild(dragGhost);
+ dragGhost = null; // Clean up ghost
+ }
+
+ // Find the actual grid cell
+ let dropTarget = targetElement;
+ while (dropTarget && !dropTarget.classList.contains('cell') && dropTarget !== document.body) {
+ dropTarget = dropTarget.parentElement;
+ }
+ document.querySelectorAll('.cell.highlight-drop').forEach(c => c.classList.remove('highlight-drop'));
+
+ const oldX = GOAL_POS.x;
+ const oldY = GOAL_POS.y;
+ let newX = -1, newY = -1;
+
+ draggedElement = null;
+ if (dropTarget && dropTarget.classList.contains('cell')) {
+ newX = parseInt(dropTarget.dataset.x);
+ newY = parseInt(dropTarget.dataset.y);
+
+ // 3. Validation and Move Logic
+ if (
+ !(newX === oldX && newY === oldY) &&
+ !dropTarget.classList.contains('obstacle') &&
+ !dropTarget.classList.contains('start')
+ ) {
+
+ // Update Grid Data (Swap current goal with new goal)
+ currentGridData[oldY][oldX] = 1; // Old goal becomes open
+ currentGridData[newY][newX] = 3; // New cell becomes goal
+ // Update Global Position
+ GOAL_POS.x = newX;
+ GOAL_POS.y = newY;
+ // Re-initialize the grid to apply new styles and H-costs
+ initializeGrid(currentGridData);
+ statusMessage.textContent = `GOAL moved to (${newX}, ${newY})! Click "Run A* Simulation" to find the
+new path.`;
+ statusMessage.classList.remove('hidden', 'bg-yellow-100', 'border-yellow-300', 'text-yellow-800');
+ statusMessage.classList.add('bg-blue-100', 'border-blue-300', 'text-blue-800');
+ return;
+ }
+ }
+
+ // If drop was invalid or outside, restore the original GOAL cell's appearance by re-initializing
+ initializeGrid(currentGridData);
+ statusMessage.textContent = 'GOAL location unchanged. Drag to an empty, open cell.';
+ statusMessage.classList.add('bg-yellow-100', 'border-yellow-300', 'text-yellow-800');
+ }
+ // --- Clean Up Function ---
+ function cleanPathfindingClasses() {
+ document.querySelectorAll('.cell').forEach(cell => {
+ cell.classList.remove('expanded', 'path');
+ // Ensure only H cost is visible
+ let gSpan = cell.querySelector('.g-cost');
+ if (gSpan) gSpan.textContent = '';
+
+ if (!cell.classList.contains('start') && !cell.classList.contains('goal')) {
+ cell.textContent = ''; // Clear F cost/node content
+ }
+ });
+ }
+ // --- A* Search Implementation ---
+ async function aStarSearch() {
+    cleanPathfindingClasses(); // Reset visual state
+    
+    // Initialize Start Node
+    let startNode = new Node(START_POS.x, START_POS.y);
+    let goalNode = new Node(GOAL_POS.x, GOAL_POS.y);
+    
+    // OPEN List containing startNode
+    let openList = [startNode];
+    // CLOSED List (using array for simplicity in visualization)
+    let closedList = [];
+    
+    const delay = 100; // Delay for visual animation (ms)
+
+    while (openList.length > 0) {
+        // 1. Find the node in Open List with lowest f value
+        let lowestIndex = 0;
+        for (let i = 0; i < openList.length; i++) {
+            if (openList[i].f < openList[lowestIndex].f) {
+                lowestIndex = i;
+            }
+        }
+        let currentNode = openList[lowestIndex];
+
+        // 2. Check if we reached the goal
+        if (currentNode.x === GOAL_POS.x && currentNode.y === GOAL_POS.y) {
+            tracePath(currentNode);
+            return true;
+        }
+
+        // 3. Move current node from Open to Closed
+        openList.splice(lowestIndex, 1);
+        closedList.push(currentNode);
+
+        // --- Visual Update: Mark as expanded (Closed List) ---
+        const cell = getNode(currentNode.x, currentNode.y);
+        if (cell && !cell.classList.contains('start') && !cell.classList.contains('goal')) {
+            cell.classList.add('expanded');
+            
+            // Show G cost in the corner
+            const gSpan = cell.querySelector('.g-cost');
+            if (gSpan) gSpan.textContent = `G:${currentNode.g}`;
+        }
+        // Small delay to animate the search
+        await new Promise(r => setTimeout(r, delay));
+
+        // 4. Generate Neighbors (Up, Down, Left, Right)
+        let neighbors = [];
+        let dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]]; // Right, Left, Down, Up
+
+        for (let dir of dirs) {
+            let nx = currentNode.x + dir[0];
+            let ny = currentNode.y + dir[1];
+
+            // Check grid bounds and obstacles
+            if (isValid(nx, ny) && isTraversable(nx, ny)) {
+                // Check if neighbor is in Closed List
+                let inClosed = closedList.some(node => node.x === nx && node.y === ny);
+                if (inClosed) continue;
+
+                // Create tentative neighbor node
+                // Note: constructor calculates H automatically based on global GOAL_POS
+                let neighbor = new Node(nx, ny, currentNode); 
+                
+                // Calculate G score (current G + 1 step)
+                neighbor.g = currentNode.g + 1;
+                neighbor.f = neighbor.g + neighbor.h;
+
+                // Check if neighbor is already in Open List with a better path
+                let openNode = openList.find(node => node.x === nx && node.y === ny);
+                if (openNode) {
+                    if (neighbor.g < openNode.g) {
+                        // We found a better path to this node! Update it.
+                        openNode.g = neighbor.g;
+                        openNode.f = openNode.g + openNode.h;
+                        openNode.parent = currentNode;
+                    }
+                } else {
+                    // Not in open list, add it
+                    openList.push(neighbor);
+                    
+                    // Visual Update: Show we are considering this node (optional, shows G cost early)
+                    const nCell = getNode(neighbor.x, neighbor.y);
+                    const nGSpan = nCell.querySelector('.g-cost');
+                    if (nGSpan && !nCell.classList.contains('goal')) nGSpan.textContent = `G:${neighbor.g}`;
+                }
+            }
+        }
+    }
+    
+    return false; // No path found
+ }
+
+ function tracePath(node) {
+ const pathNodes = [];
+ let tempNode = node;
+
+ // 1. Pass 1: Collect all nodes from Goal back to Start
+ while (tempNode) {
+ pathNodes.push(tempNode);
+ tempNode = tempNode.parent;
+ }
+ const totalPathLength = pathNodes.length - 1; // G-cost
+ // 2. Clear and set START/GOAL status
+ const startCell = getNode(START_POS.x, START_POS.y);
+ if (startCell) {
+ startCell.classList.remove('expanded');
+ startCell.classList.add('path');
+ startCell.textContent = 'START';
+ }
+ const goalCell = getNode(GOAL_POS.x, GOAL_POS.y);
+ if (goalCell) {
+ goalCell.classList.remove('expanded');
+ goalCell.classList.add('path');
+ goalCell.textContent = 'GOAL';
+ }
+ // 3. Pass 2: Iterate and label, counting UP from Start.
+ // We iterate backwards through the array (Goal to Start) but apply ascending labels (1, 2, 3...)
+ let stepNumber = 1;
+
+ for (let i = pathNodes.length - 2; i >= 1; i--) {
+ const stepNode = pathNodes[i];
+ const cell = getNode(stepNode.x, stepNode.y);
+
+ if (cell) {
+ cell.classList.remove('expanded');
+ cell.classList.add('path');
+
+ // Apply the step number, counting up from Start
+ cell.textContent = `STEP ${stepNumber}`;
+ }
+ stepNumber++;
+ }
+ statusMessage.textContent = `Path found! Total steps (G-cost): ${totalPathLength}. (Steps count up from
+START)`;
+ statusMessage.classList.remove('hidden', 'bg-yellow-100', 'border-yellow-300', 'text-yellow-800', 'bg-red-100',
+'border-red-300', 'text-red-800', 'bg-blue-100', 'border-blue-300', 'text-blue-800');
+ statusMessage.classList.add('bg-green-100', 'border-green-300', 'text-green-800');
+ }
+ // --- Event Listeners ---
+ runButton.addEventListener('click', async () => {
+ cleanPathfindingClasses();
+ runButton.disabled = true;
+ resetButton.disabled = true;
+ statusMessage.textContent = 'Searching for path...';
+ statusMessage.classList.remove('hidden', 'bg-green-100', 'border-green-300', 'text-green-800', 'bg-red-100',
+'border-red-300', 'text-red-800', 'bg-blue-100', 'border-blue-300', 'text-blue-800');
+ statusMessage.classList.add('bg-yellow-100', 'border-yellow-300', 'text-yellow-800');
+ const pathFound = await aStarSearch();
+ if (!pathFound) {
+ statusMessage.textContent = 'No path could be found!';
+ statusMessage.classList.remove('bg-yellow-100', 'border-yellow-300', 'text-yellow-800');
+ statusMessage.classList.add('bg-red-100', 'border-red-300', 'text-red-800');
+ }
+ runButton.disabled = false;
+ resetButton.disabled = false;
+ });
+ resetButton.addEventListener('click', () => {
+ currentGridData = JSON.parse(JSON.stringify(initialGridData));
+ // Reset GOAL_POS to initial state
+ GOAL_POS.x = 4;
+ GOAL_POS.y = 4;
+ initializeGrid(currentGridData);
+ statusMessage.classList.add('hidden');
+ statusMessage.classList.remove('bg-green-100', 'border-green-300', 'text-green-800', 'bg-red-100',
+'border-red-300', 'text-red-800', 'bg-blue-100', 'border-blue-300', 'text-blue-800');
+ });
+ // Initialize on load
+ window.onload = function() {
+ initializeGrid(currentGridData);
+ };
+ </script>
+</body>
+</html>
