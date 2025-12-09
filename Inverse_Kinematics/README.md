@@ -1,43 +1,17 @@
-# BCA191 - Course Activities & Simulations
+# 3-Link Planar Kinematics Simulation
 
-## Overview
-This repository serves as a centralized collection of laboratory exercises, source code, and interactive simulations developed for the **BCA191** course. The projects focus on implementing fundamental concepts in **Robotics**, **Artificial Intelligence**, and **Control Systems** using web technologies.
+**Overview**
+An interactive web-based simulation of a 3-DOF (Degree of Freedom) robotic arm. It demonstrates both Forward Kinematics (manual control) and Inverse Kinematics (calculating angles to reach a specific coordinate).
 
-## Repository Structure
+**Solution Logic**
+* **Inverse Kinematics:** Implements an **Analytical Geometric Solution** rather than iterative descent. It ensures precision by mathematically solving the triangle formed by the links.
+* **Math Strategy:**
+    1.  **Wrist Decoupling:** Calculates the "wrist" position ($x_w, y_w$) by subtracting the last link length from the target vector.
+    2.  **Triangulation:** Applies the **Law of Cosines** to derive the elbow angle ($\theta_2$) based on the distance to the wrist.
+    3.  **Base Calculation:** Uses `Math.atan2` to determine the base angle ($\theta_1$) and orientation ($\theta_3$).
+* **Limitations:** The algorithm strictly operates in a 2D plane. It assumes a **radial orientation** (the arm always points straight outward toward the target) and cannot solve for targets outside the total physical length ($L_1 + L_2 + L_3$).
 
-| Project Directory | Activity Name | Description | Tech Stack |
-| :--- | :--- | :--- | :--- |
-| **/A-Star-Pathfinding** | **A* Search Simulation** | An interactive grid-based pathfinding visualizer using the A* algorithm and Manhattan distance heuristic. | JS, Tailwind, HTML |
-| **/Robot-Kinematics** | **3-Link Planar Kinematics** | A forward and inverse kinematics simulation for a 3-degree-of-freedom (3-DOF) robotic arm. | JS, HTML Canvas, CSS |
-
----
-
-## Featured Projects
-
-### 1. 3-Link Planar Kinematics
-This project simulates the control of a robotic arm with three rotational joints in a 2D plane. It bridges the gap between mechanical theory and software implementation.
-
-
-
-**Key Features:**
-* **Forward Kinematics:** Allows manual adjustment of three joint angles ($\theta_1, \theta_2, \theta_3$) to compute the precise End-Effector position $(x, y)$.
-* **Inverse Kinematics:** Implements an analytical solution. Users input a target $(x, y)$ coordinate, and the system calculates the required joint angles to reach that point.
-* **Math Implemented:** * Trigonometry for link vector calculation.
-    * Law of Cosines for calculating inner joint angles.
-    * `Math.atan2` for precise quadrant-aware angle orientation.
-
-### 2. A* Path Planning Simulation
-An implementation of the A* (A-Star) search algorithm, widely used in autonomous robot navigation and game development for finding the shortest path between nodes.
-
-
-
-**Key Features:**
-* **Interactive Grid:** A dynamic UI allowing users to drag the Goal node and toggle obstacles (walls) by clicking cells.
-* **Visualized Search:** Uses asynchronous JavaScript to animate the exploration process, visually distinguishing between the "Open List" (candidates) and "Closed List" (evaluated nodes).
-* **Heuristic Optimization:** Utilizes the **Manhattan Distance** heuristic ($h = |x_1 - x_2| + |y_1 - y_2|$) specifically optimized for 4-directional grid movement.
-
----
-
-## Author
-**Jess Michael S. Padogdog**
-BCA191
+**Tech Stack**
+* Vanilla JavaScript (ES6+)
+* HTML5 Canvas API (for vector rendering)
+* CSS Flexbox
