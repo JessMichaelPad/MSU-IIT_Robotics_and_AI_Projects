@@ -44,7 +44,7 @@ By combining a **YOLOv8** object detection model with a **holonomic mecanum driv
 
 Below is the high-level block diagram illustrating the connections between the Power, Perception (Raspberry Pi), and Action (ESP32) subsystems.
 
-![System Architecture Block Diagram](images/BlockDiagram.png)
+![System Architecture Block Diagram](images/BlockDiagram.jpg)
 
 ---
 
