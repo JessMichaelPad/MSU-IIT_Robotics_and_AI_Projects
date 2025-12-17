@@ -63,7 +63,7 @@ These activities are client-side web applications and do not require a backend s
     Simply open the `index.html` file in any modern web browser (Chrome, Firefox, Edge).
 
 ### For the Autonomous Robot (Hardware):
-*Please refer to the `README.md` inside the `/Autonomous-Interceptor` directory for specific hardware wiring diagrams, Python dependency installation (`requirements.txt`), and ESP32 firmware flashing instructions.*
+*The system code of this project is kept locally to protect and gate keep the original work*
 
 ## Author
 **Jess Michael S. Padogdog**
