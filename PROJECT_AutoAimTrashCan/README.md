@@ -30,6 +30,23 @@ By combining a **YOLOv8** object detection model with a **holonomic mecanum driv
 
 ---
 
+## ⚙️ How It Works
+
+1. **See:** a 60 fps, 130° wide-angle USB camera faces up from the bin. YOLOv8 Nano, trained on a bottle dataset labeled in Roboflow, finds the bottle in each frame on the Raspberry Pi 5.
+2. **Predict:** using the bottle's movement between frames, the Pi aims for where it will be, not where it is (lead interception).
+3. **Move:** the Pi sends a direction over USB serial to the ESP32, which drives four DC motors through two L298N drivers.
+4. **Catch:** mecanum wheels let the bin strafe or move diagonally without turning first.
+
+The Pi handles perception and decisions while the ESP32 handles motor timing, so motor control stays steady while the model runs.
+
+## 📊 Results
+
+In trials the robot consistently followed bottles thrown within the camera's view and reached the landing area in most throws at short to medium distances. Very fast throws showed small delays from processing time. The motors run on open-loop PWM for now; the encoders are fitted for closed-loop speed control next.
+
+Full write-up: https://jesspadogdog.dev/projects/auto-aiming-trashcan
+
+---
+
 ## 👥 Proponents
 
 * **Leader:** Jess Michael Padogdog
